@@ -1,5 +1,5 @@
 
-name: Build FischPE Control Agent APK
+name: Build MARCRO PE v0.6.4 APK
 
 on:
   workflow_dispatch:
@@ -7,6 +7,9 @@ on:
     paths:
       - '*.zip'
       - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -22,49 +25,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare v0.6 source
+      - name: Find and extract MARCRO PE source
         shell: bash
         run: |
-          set -e
-          mkdir -p /tmp/fischpe
+          set -euo pipefail
+          mkdir -p /tmp/marcro-source
+
           ZIP="$(find . -maxdepth 1 -type f \
-            -name 'FischPE_ControlAgent_v0.6*.zip' \
-            ! -name '*source_FIXED.zip' -print -quit)"
+            -iname 'MARCRO_PE*0.6.4*.zip' | head -n 1)"
 
           if [ -z "$ZIP" ]; then
-            ZIP="$(find . -maxdepth 1 -type f \
-              -name 'FischPE_ControlAgent_v0.6_source_FIXED.zip' \
-              -print -quit)"
-          fi
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: Cannot find a v0.6 ZIP in repository."
+            echo "ERROR: Cannot find MARCRO PE v0.6.4 ZIP in repository root."
             exit 1
           fi
 
-          unzip -o "$ZIP" -d /tmp/fischpe
+          echo "Using source: $ZIP"
+          unzip -q "$ZIP" -d /tmp/marcro-source
 
-          SOURCE="$(find /tmp/fischpe -type f \
-            -name 'settings.gradle.kts' -print -quit)"
+          PROJECT_DIR="$(find /tmp/marcro-source \
+            -type f -name settings.gradle.kts \
+            -printf '%h\n' | head -n 1)"
 
-          if [ -z "$SOURCE" ]; then
-            NESTED="$(find /tmp/fischpe -type f \
-              -name 'FischPE_ControlAgent_v0.6_source_FIXED.zip' \
-              -print -quit)"
-            if [ -n "$NESTED" ]; then
-              unzip -o "$NESTED" -d /tmp/fischpe
-            fi
-            SOURCE="$(find /tmp/fischpe -type f \
-              -name 'settings.gradle.kts' -print -quit)"
-          fi
-
-          if [ -z "$SOURCE" ]; then
-            echo "ERROR: Cannot locate Android Gradle project."
-            find /tmp/fischpe -maxdepth 4 -type f
+          if [ -z "$PROJECT_DIR" ] || \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: Android project files not found."
             exit 1
           fi
 
-          echo "PROJECT_DIR=$(dirname "$SOURCE")" >> "$GITHUB_ENV"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory: $PROJECT_DIR"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -72,12 +61,12 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --stacktrace
+        run: gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FischPE-ControlAgent-v0.6-debug
-          path: /tmp/fischpe/**/build/outputs/apk/debug/*.apk
+          name: MARCRO-PE-v0.6.4-debug-apk
+          path: /tmp/marcro-source/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
