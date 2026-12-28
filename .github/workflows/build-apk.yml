@@ -1,18 +1,19 @@
 
-name: Build MARCRO PE v0.6.4 APK
+name: Build MARCRO PE APK
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '*.zip'
-      - '.github/workflows/build-apk.yml'
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -25,48 +26,45 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find and extract MARCRO PE source
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/marcro-source
-
-          ZIP="$(find . -maxdepth 1 -type f \
-            -iname 'MARCRO_PE*0.6.4*.zip' | head -n 1)"
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: Cannot find MARCRO PE v0.6.4 ZIP in repository root."
-            exit 1
-          fi
-
-          echo "Using source: $ZIP"
-          unzip -q "$ZIP" -d /tmp/marcro-source
-
-          PROJECT_DIR="$(find /tmp/marcro-source \
-            -type f -name settings.gradle.kts \
-            -printf '%h\n' | head -n 1)"
-
-          if [ -z "$PROJECT_DIR" ] || \
-             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: Android project files not found."
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory: $PROJECT_DIR"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
+      - name: Find Android project
+        id: project
+        shell: bash
+        run: |
+          if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f "FischPE_ControlAgent_v0.6/settings.gradle.kts" ] || [ -f "FischPE_ControlAgent_v0.6/settings.gradle" ]; then
+            echo "dir=FischPE_ControlAgent_v0.6" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot find settings.gradle or settings.gradle.kts"
+            echo "Check that you uploaded the Android project files."
+            exit 1
+          fi
 
-      - name: Upload APK
+      - name: Build APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK
+        id: apk
+        shell: bash
+        run: |
+          APK="${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::APK was not generated at $APK"
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MARCRO-PE-v0.6.4-debug-apk
-          path: /tmp/marcro-source/**/app/build/outputs/apk/debug/*.apk
+          name: MARCRO-PE-debug-apk
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
