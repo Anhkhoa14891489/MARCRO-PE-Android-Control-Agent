@@ -37,11 +37,12 @@ jobs:
         run: |
           if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
             echo "dir=." >> "$GITHUB_OUTPUT"
-          elif [ -f "FischPE_ControlAgent_v0.6/settings.gradle.kts" ] || [ -f "FischPE_ControlAgent_v0.6/settings.gradle" ]; then
-            echo "dir=FischPE_ControlAgent_v0.6" >> "$GITHUB_OUTPUT"
+          elif [ -f "MARCRO_PE_v0.8.2/settings.gradle.kts" ] || [ -f "MARCRO_PE_v0.8.2/settings.gradle" ]; then
+            echo "dir=MARCRO_PE_v0.8.2" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Cannot find settings.gradle or settings.gradle.kts"
-            echo "Check that you uploaded the Android project files."
+            echo "Searching repository for Gradle settings files..."
+            find . -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts \) -print
             exit 1
           fi
 
